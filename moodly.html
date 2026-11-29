@@ -1,0 +1,1041 @@
+<!DOCTYPE html>
+<!-- DOCTYPE tells the browser "this is a modern HTML5 page". Always the first line. -->
+<html lang="en">
+<!-- <html> wraps the whole page. lang="en" says the page is in English
+     (helps screen readers and translation tools). -->
+<head>
+<!-- <head> holds information ABOUT the page. Nothing in here is shown directly. -->
+
+<meta charset="utf-8">
+<!-- charset utf-8 lets the page show emoji and special characters like é. -->
+
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<!-- Makes the page fit phone screens instead of looking tiny.
+     width=device-width : use the real screen width
+     initial-scale=1    : no zoom at the start
+     viewport-fit=cover : use the full screen, even around phone notches -->
+
+<title>Moodly</title>
+<!-- The text shown on the browser tab. -->
+
+<style>
+/* =====================================================================
+   PART 2: CSS (the looks)
+   CSS is written as:  selector { property: value; }
+   The selector chooses WHICH elements; the properties say HOW they look.
+   ===================================================================== */
+
+/* @property registers a custom variable as a real "colour" type.
+   Why? Normally the browser can't smoothly animate between two gradient
+   colours. Registering --c1 and --c2 as <color> lets the background
+   fade smoothly when the mood changes (see "transition" in body below). */
+@property --c1{syntax:'<color>';inherits:true;initial-value:#102040}
+@property --c2{syntax:'<color>';inherits:true;initial-value:#050a18}
+
+/* :root means "the whole page". Variables written as --name hold values
+   we can reuse anywhere with var(--name). Change one here, it changes everywhere.
+   JavaScript will change --acc, --c1 and --c2 when the mood changes. */
+:root{
+  color-scheme:dark;                 /* tells the browser to use dark built-in styles (scrollbars etc.) */
+  --acc:#3b73e0;                     /* accent colour (buttons, glow). Starts blue for "Sad". */
+  --c1:#102040;                      /* top colour of the background gradient */
+  --c2:#050a18;                      /* bottom colour of the background gradient */
+  --ink:#f5f2ec;                     /* main text colour (warm white) */
+  --dim:rgba(245,242,236,.66);       /* softer text colour. rgba = red, green, blue, alpha (see-through amount) */
+  --panel:rgba(0,0,0,.28);           /* see-through dark background for each card */
+  --line:rgba(255,255,255,.14);      /* faint border colour */
+  box-sizing:border-box;             /* padding counts INSIDE the width (easier maths) */
+  /* env(safe-area-inset-...) keeps content away from phone notches and home bars */
+  padding-top:env(safe-area-inset-top,0px);
+  padding-bottom:env(safe-area-inset-bottom,0px);
+}
+
+html{height:100%;scroll-padding-top:env(safe-area-inset-top,0px)}
+
+/* * means "every element". ::before and ::after are extra pieces the
+   browser can add. inherit = copy box-sizing from the parent. */
+*,*::before,*::after{box-sizing:inherit}
+
+/* body = the visible page. */
+body{
+  margin:0;                          /* remove the browser's default outer space */
+  min-height:100%;
+  color:var(--ink);                  /* use our text colour variable */
+  /* font shorthand: size / line-height, then a list of fonts.
+     The browser uses the first font that exists on the device. */
+  font:16px/1.45 "Avenir Next","Trebuchet MS",system-ui,sans-serif;
+  /* The background is a radial (circular) gradient from --c1 to --c2.
+     "fixed" keeps it still while scrolling. The last --c2 is a fallback colour. */
+  background:radial-gradient(130% 90% at 50% 0%,var(--c1),var(--c2) 72%) fixed,var(--c2);
+  /* When --c1 or --c2 change, fade between old and new over 1.4 seconds. */
+  transition:--c1 1.4s ease,--c2 1.4s ease;
+}
+
+/* main = the centre column that holds all the cards. */
+main{
+  max-width:560px;                   /* never wider than 560px, even on big screens */
+  margin:0 auto;                     /* "auto" left and right = centred */
+  padding:20px 16px 48px;            /* top, left/right, bottom space inside */
+  display:grid;                      /* grid layout: children stack in rows */
+  gap:16px;                          /* space between the cards */
+}
+
+h1{margin:0;font-size:2rem;letter-spacing:-.02em;font-weight:700}   /* page title */
+h2{margin:0 0 10px;font-size:1rem;font-weight:600}                  /* card headings */
+.sub{color:var(--dim);margin:2px 0 0}                               /* .sub = any element with class="sub" */
+
+/* Every card is a <section>. Frosted-glass look. */
+section{
+  background:var(--panel);
+  border:1px solid var(--line);
+  border-radius:18px;                /* rounded corners */
+  padding:16px;
+  backdrop-filter:blur(8px);         /* blurs whatever is behind the card */
+}
+
+/* .row = a horizontal line of items that wraps onto the next line if needed. */
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+
+/* Buttons */
+button{
+  font:inherit;                      /* use the same font as the page (buttons ignore it by default) */
+  color:var(--ink);
+  background:rgba(255,255,255,.1);
+  border:1px solid var(--line);
+  border-radius:999px;               /* huge radius = pill shape */
+  padding:8px 14px;
+  cursor:pointer;                    /* hand icon on hover */
+  transition:background .2s,border-color .2s;   /* smooth hover effect */
+}
+button:hover{background:rgba(255,255,255,.18)}                     /* :hover = while the mouse is over it */
+button:focus-visible{outline:2px solid var(--ink);outline-offset:2px}   /* outline for keyboard users */
+button.on{                           /* button.on = a button that also has class="on" (the selected one) */
+  background:var(--acc);             /* uses the current mood colour */
+  border-color:var(--acc);
+  color:#fff;
+  text-shadow:0 1px 2px rgba(0,0,0,.35);
+}
+button.big{padding:12px 22px;font-weight:600}                      /* the Play button */
+
+/* The camera preview. Hidden until the camera starts (JS adds class "live"). */
+video{
+  width:100%;
+  max-height:260px;
+  border-radius:12px;
+  background:#000;
+  object-fit:cover;                  /* crop the video to fill the box without stretching */
+  display:none;                      /* hidden by default */
+  transform:scaleX(-1);              /* flip horizontally so it acts like a mirror */
+}
+video.live{display:block;margin-bottom:10px}    /* JS adds .live, so the video appears */
+
+.note{font-size:.88rem;color:var(--dim);margin:8px 0 0;min-height:1.3em}   /* small grey helper text */
+
+/* ---- Mood glow (the ring of dots + emoji orb) ---- */
+.stage{display:grid;justify-items:center;gap:12px}    /* centre everything in the card */
+.ring{position:relative;width:220px;height:220px}     /* relative = children can be positioned inside it */
+
+/* Each .dot is a small glowing circle. JS creates 16 of them and rotates each around the ring. */
+.dot{
+  position:absolute;                 /* placed freely inside .ring */
+  left:50%;top:50%;                  /* start at the centre */
+  width:14px;height:14px;
+  margin:-7px;                       /* shift back by half its size so it is truly centred */
+  border-radius:50%;                 /* 50% radius = perfect circle */
+  background:var(--acc);
+  box-shadow:0 0 14px var(--acc);    /* glow */
+  animation:pulse 2.4s ease-in-out infinite;     /* run the "pulse" animation forever */
+  transition:background 1s,box-shadow 1s;
+}
+/* @keyframes defines an animation: opacity goes 35% -> 100% -> 35%. */
+@keyframes pulse{0%,100%{opacity:.35}50%{opacity:1}}
+
+/* Text input boxes (Spotify Client ID etc.) */
+input[type=text]{      /* [type=text] = only inputs whose type is text */
+  width:100%;font:inherit;color:var(--ink);
+  background:rgba(0,0,0,.3);border:1px solid var(--line);
+  border-radius:10px;padding:8px 10px;
+}
+details{margin-top:10px}
+summary{cursor:pointer;color:var(--dim)}
+code{word-break:break-all;color:var(--ink)}     /* lets long links wrap instead of overflowing */
+
+/* The big emoji circle in the middle of the dot ring. */
+.orb{
+  position:absolute;inset:34px;      /* inset = top/right/bottom/left all at once */
+  border-radius:50%;
+  background:radial-gradient(circle at 35% 30%,var(--acc),transparent 75%),rgba(0,0,0,.35);
+  border:1px solid var(--line);
+  display:grid;place-items:center;   /* centre the emoji inside */
+  font-size:3.4rem;
+  box-shadow:0 0 50px var(--acc);    /* big outer glow in the mood colour */
+  transition:box-shadow 1s;
+}
+.mood-name{font-size:1.5rem;font-weight:700;margin:0}
+.sliders{display:grid;gap:10px;margin-top:12px}
+
+/* label = text next to an input. Two columns: 90px for the text, rest for the input. */
+label{display:grid;grid-template-columns:90px 1fr;align-items:center;gap:10px;font-size:.92rem}
+input[type=range]{width:100%;accent-color:var(--acc)}   /* accent-color colours the slider */
+
+/* Accessibility: if a person asked their device to reduce motion, switch animations off. */
+@media (prefers-reduced-motion:reduce){.dot{animation:none;opacity:.8}body{transition:none}}
+</style>
+</head>
+
+<body>
+<!-- =====================================================================
+     PART 1: HTML (the structure)
+     Everything inside <body> is what the person actually sees.
+     Elements are written as <tag attribute="value">content</tag>.
+     The id="..." attribute gives an element a unique name so JavaScript
+     can find it later, for example document.getElementById('camBtn').
+     ===================================================================== -->
+<main>
+  <!-- <main> = the main content area. -->
+
+  <header>
+    <h1>Moodly</h1>                                 <!-- h1 = biggest heading -->
+    <p class="sub">Music and ambient sound that follow your mood. The whole app takes on its colour.</p>
+    <!-- class="sub" lets the CSS rule ".sub" style this paragraph. -->
+  </header>
+
+  <!-- ===== Card 1: camera mood detection ===== -->
+  <section aria-label="Mood detection">
+    <!-- aria-label describes the section for screen readers. -->
+    <h2>Read my mood</h2>
+
+    <!-- The live camera picture goes here. "playsinline" stops iPhones forcing fullscreen,
+         "muted" is needed because browsers block un-muted autoplay video. -->
+    <video id="cam" playsinline muted></video>
+
+    <div class="row">                               <!-- div = a generic box. class="row" lays out its children in a line -->
+      <button id="camBtn">Start camera</button>
+      <button id="autoBtn" class="on">Auto mood: on</button>
+    </div>
+
+    <!-- These two paragraphs start with text (or empty). JavaScript changes their text later. -->
+    <p class="note" id="camNote">Your camera feed is analysed in your browser and never uploaded. You can always pick a mood yourself.</p>
+    <p class="note" id="readout"></p>
+  </section>
+
+  <!-- ===== Card 2: mood buttons ===== -->
+  <section aria-label="Mood">
+    <h2>Choose a mood</h2>
+    <!-- Empty on purpose: JavaScript creates one button per mood and puts them in here. -->
+    <div class="row" id="moods"></div>
+  </section>
+
+  <!-- ===== Card 3: glowing ring and current mood name ===== -->
+  <section class="stage" aria-label="Current mood">
+    <div class="ring" id="ring"><div class="orb" id="orb"></div></div>
+    <!-- JS adds 16 dots into #ring and puts the emoji into #orb. -->
+    <p class="mood-name" id="moodName"></p>
+  </section>
+
+  <!-- ===== Card 4: Spotify ===== -->
+  <section aria-label="Spotify">
+    <h2>Spotify</h2>
+    <div class="row"><button id="spBtn">Connect Spotify</button></div>
+
+    <!-- <details> makes a box that opens and closes when you click <summary>. -->
+    <details><summary>Setup</summary>
+      <p class="note">Create an app at developer.spotify.com/dashboard, add this exact Redirect URI, then paste the app’s Client ID.</p>
+      <p class="note"><code id="redir"></code></p>   <!-- JS fills in the page address here -->
+      <div class="sliders">
+        <!-- <label> + <input>: a text box with a caption. -->
+        <label>Client ID <input type="text" id="cid" autocomplete="off" spellcheck="false"></label>
+        <label>Playlist <input type="text" id="plUrl" placeholder="Optional: paste a playlist link for this mood" autocomplete="off"></label>
+        <!-- placeholder = grey hint text that disappears when you type -->
+      </div>
+    </details>
+    <p class="note" id="spNote">Not connected. The built-in synth plays until you connect.</p>
+  </section>
+
+  <!-- ===== Card 5: sound controls ===== -->
+  <section aria-label="Sound">
+    <!-- style="..." writes CSS directly on one element (inline style). Fine for one-offs. -->
+    <div class="row" style="justify-content:space-between;margin-bottom:10px">
+      <h2 style="margin:0">Sound</h2>
+      <!-- &#9654; is an HTML "entity" that draws the ▶ symbol. -->
+      <button class="big on" id="playBtn">&#9654; Play</button>
+    </div>
+
+    <div class="row" id="ambs"></div>    <!-- JS puts the ambient sound buttons here -->
+
+    <div class="sliders">
+      <!-- type="range" = a slider. min/max/step/value set its limits and start position. -->
+      <label>Music <input type="range" id="musicVol" min="0" max="1" step="0.01" value="0.7"></label>
+      <label>Ambient <input type="range" id="ambVol" min="0" max="1" step="0.01" value="0.5"></label>
+    </div>
+    <p class="note" id="soundNote">Press Play to start. Each mood suggests an ambient sound. Change it any time.</p>
+  </section>
+</main>
+
+<script>
+/* =====================================================================
+   PART 3: JAVASCRIPT (the behaviour)
+   JavaScript runs top to bottom. It reads data, finds HTML elements,
+   listens for clicks, and changes the page.
+   ===================================================================== */
+
+/* ---------- 1. DATA: the moods ----------
+   MOODS is an OBJECT: a collection of "key: value" pairs.
+   Each mood is itself an object with properties:
+     n     = display name          e    = emoji
+     c     = colour as [red, green, blue] (0 to 255)
+     bpm   = beats per minute      w    = oscillator wave shape (sine / triangle / sawtooth)
+     amb   = suggested ambient sound
+     drums = 1 means "play a drum beat"
+     d     = short description
+     ch    = chords: a list of 4 chords, each chord is 4 MIDI note numbers
+             (MIDI: 60 = middle C, each +1 is one piano key up) */
+const MOODS = {
+  angry:    {n:'Angry',     e:'😠', c:[214,40,40],   bpm:138, w:'sawtooth', amb:'none',   drums:1, d:'Heavy and intense, to let it out',
+             ch:[[40,47,52,59],[38,45,50,57],[36,43,48,55],[43,50,55,62]]},
+  energy:   {n:'Energetic', e:'⚡', c:[255,120,40],  bpm:126, w:'sawtooth', amb:'none',   drums:1, d:'Driving and uplifting',
+             ch:[[45,52,57,60],[41,48,53,57],[48,55,60,64],[43,50,55,59]]},
+  happy:    {n:'Happy',     e:'☀️', c:[245,196,46],  bpm:108, w:'triangle', amb:'none',   d:'Bright and bouncy',
+             ch:[[48,52,55,60],[53,57,60,65],[55,59,62,67],[57,60,64,69]]},
+  anxious:  {n:'Anxious',   e:'😰', c:[170,190,80],  bpm:58,  w:'sine',     amb:'stream', d:'Slow and steadying',
+             ch:[[48,55,62,67],[53,60,67,72],[50,57,64,69],[55,62,69,74]]},
+  calm:     {n:'Calm',      e:'🌊', c:[60,190,140],  bpm:70,  w:'sine',     amb:'ocean',  d:'Slow, open and airy',
+             ch:[[48,55,59,64],[45,52,57,60],[53,57,60,64],[55,59,62,65]]},
+  focus:    {n:'Focused',   e:'🎯', c:[40,180,220],  bpm:84,  w:'triangle', amb:'cafe',   d:'Steady and unobtrusive',
+             ch:[[50,57,60,64],[46,53,57,62],[48,55,58,64],[45,52,57,60]]},
+  sad:      {n:'Sad',       e:'🌧️', c:[59,100,224],  bpm:62,  w:'sine',     amb:'rain',   d:'Soft, comforting chords',
+             ch:[[57,60,64,67],[53,57,60,64],[48,52,55,59],[55,59,62,66]]},
+  depressed:{n:'Depressed', e:'🌑', c:[96,84,150],   bpm:48,  w:'sine',     amb:'wind',   d:'Slow, dark and gentle',
+             ch:[[45,52,57,60],[41,48,53,57],[43,50,55,58],[40,47,52,55]]},
+  nostalgic:{n:'Nostalgic', e:'📼', c:[205,140,90],  bpm:72,  w:'triangle', amb:'night',  d:'Wistful and warm',
+             ch:[[48,52,55,59],[45,52,57,60],[50,53,57,60],[43,47,50,55]]},
+  romantic: {n:'Romantic',  e:'💗', c:[236,90,150],  bpm:76,  w:'triangle', amb:'fire',   d:'Warm and tender',
+             ch:[[53,57,60,64],[50,57,62,65],[55,59,62,67],[48,52,55,59]]}
+};
+
+// Object.keys() turns the object's names into a list: ['angry','energy','happy',...]
+const KEYS = Object.keys(MOODS);
+
+// The ambient sounds: short code name -> label shown on the button.
+const AMBS = {none:'None', rain:'Rain', thunder:'Thunderstorm', ocean:'Ocean', stream:'Stream', wind:'Wind', forest:'Forest', night:'Night', fire:'Fireplace', cafe:'Café', white:'White noise', brown:'Brown noise'};
+const AKEYS = Object.keys(AMBS);
+
+// A tiny shortcut. Instead of typing document.getElementById('x') everywhere,
+// we write $('x'). "=>" makes an ARROW FUNCTION: (input) => result.
+const $ = id => document.getElementById(id);
+
+// Turns [59,100,224] into the text "rgb(59,100,224)" that CSS understands.
+// "f" is an optional brightness multiplier (default 1). The backticks `...` make a
+// TEMPLATE STRING where ${...} inserts values. .map() runs a function on every item.
+const rgb = (c,f=1) => `rgb(${c.map(v=>Math.round(v*f)).join(',')})`;
+
+// "let" = a variable whose value can change later ("const" cannot be reassigned).
+let cur = 'sad';          // the currently selected mood
+let ambChoice = 'rain';   // the currently selected ambient sound
+let ambPref = {};         // remembers which ambient sound the user picked for each mood
+let playing = false;      // is music currently playing?
+
+/* ---------- 2. BUILD THE UI ----------
+   The HTML had empty containers. Here JavaScript fills them with buttons. */
+
+// .forEach() runs the function once for every item in the list.
+KEYS.forEach(k => {
+  const b = document.createElement('button');          // make a new <button> element in memory
+  b.id = 'm-' + k;                                     // give it an id like "m-angry"
+  b.textContent = MOODS[k].e + ' ' + MOODS[k].n;       // button text, e.g. "😠 Angry"
+  b.onclick = () => setMood(k, 'you');                 // when clicked, call setMood
+  $('moods').append(b);                                // put the button inside <div id="moods">
+});
+
+// Same idea for the ambient sound buttons.
+AKEYS.forEach(k => {
+  const b = document.createElement('button');
+  b.id = 'a-' + k;
+  b.textContent = AMBS[k];
+  b.onclick = () => chooseAmbient(k, true);
+  $('ambs').append(b);
+});
+
+// Make the ring of 16 glowing dots.
+const DOTS = 16, ring = $('ring');
+for (let i = 0; i < DOTS; i++) {                       // a LOOP: repeats with i = 0, 1, 2 ... 15
+  const d = document.createElement('div');
+  d.className = 'dot';                                 // gives it the CSS class "dot"
+  // rotate each dot by an equal slice of 360 degrees, then push it outward 102px:
+  d.style.transform = `rotate(${i*360/DOTS}deg) translateY(-102px)`;
+  d.style.animationDelay = (i*0.15) + 's';             // stagger the pulse so it ripples around
+  ring.prepend(d);                                     // put the dot at the start of the ring
+}
+
+// A helper: set the text of the element with this id.
+function say(id, t){ $(id).textContent = t; }
+
+/* paint() updates everything on screen to match the current mood. */
+function paint(){
+  const m = MOODS[cur];                                // the data for the current mood
+  const root = document.documentElement.style;         // the <html> element's style (where our CSS variables live)
+
+  // Change the CSS variables. The page background and all glows update automatically.
+  root.setProperty('--acc', rgb(m.c));                 // full colour
+  root.setProperty('--c1', rgb(m.c, .55));             // 55% brightness for the top of the background
+  root.setProperty('--c2', rgb(m.c, .1));              // 10% brightness for the bottom (very dark)
+
+  // Highlight the selected buttons. classList.toggle(name, true/false) adds or removes a class.
+  KEYS.forEach(k => $('m-'+k).classList.toggle('on', k === cur));
+  AKEYS.forEach(k => $('a-'+k).classList.toggle('on', k === ambChoice));
+
+  say('moodName', m.e + ' ' + m.n + ' · ' + m.d);      // e.g. "🌧️ Sad · Soft, comforting chords"
+
+  // Show the saved playlist link for this mood. (typeof check: "ls" is defined further down the file.)
+  if (typeof ls === 'function') $('plUrl').value = ls('sp_pl_' + cur) || '';
+
+  $('orb').textContent = m.e;                          // big emoji in the middle
+
+  // Change the browser's toolbar colour on phones to match the mood.
+  document.querySelector('meta[name=theme-color]')?.remove();   // "?." means "only if it exists"
+  const t = document.createElement('meta');
+  t.name = 'theme-color'; t.content = rgb(m.c, .1);
+  document.head.append(t);
+}
+
+/* ---------- 3. MOOD AND AMBIENT STATE ---------- */
+
+// Called when the mood changes. "source" says who changed it: 'you' (button) or 'camera'.
+function setMood(k, source){
+  if (source === 'you') pauseUntil = Date.now() + 45000;   // manual pick pauses auto-switching for 45s
+  pending = null;                                          // any mood change cancels a mood that was waiting
+  songEndsAt = Date.now() + SONG_MS;                       // a fresh song starts now (synth timer restarts)
+  cur = k;
+  ambChoice = ambPref[k] ?? MOODS[k].amb;
+  paint();
+
+  if (playing) {
+    startAmbient(ambChoice);
+    step = Math.ceil(step/8)*8;
+    if (spDev) spPlay();
+  }
+  if (source) say('soundNote', source === 'camera' ? 'Mood read from camera. Tap any mood to override.' : `${MOODS[k].n} selected. Ambient: ${AMBS[ambChoice]}.`);
+}
+
+// Called when an ambient sound button is clicked.
+function chooseAmbient(k, user){
+  ambChoice = k;
+  if (user) ambPref[cur] = k;                          // remember the choice for this mood
+  paint();
+  if (playing) startAmbient(k);
+}
+
+/* ---------- 4. AUDIO ENGINE ----------
+   All the sound is created by the browser's Web Audio API. No sound files needed.
+   Think of it like a studio: you create "nodes" (oscillators, filters, volume knobs)
+   and connect them with cables:  source -> filter -> volume -> speakers. */
+
+// Declare many variables on one line. They are filled in later by initAudio().
+let ac;                  // the AudioContext (the whole "studio")
+let mg, ag, bus;         // mg = music volume, ag = ambient volume, bus = where notes are sent
+let white, brown;        // two buffers of noise (explained below)
+let amb = null;          // the ambient sound currently playing
+let timer = null;        // the repeating timer for the music scheduler
+let nextT = 0;           // the time the next note should play
+let step = 0;            // which beat we are on
+
+function initAudio(){
+  if (ac) return;                                      // already set up? do nothing
+  ac = new AudioContext();                             // create the studio
+
+  mg = ac.createGain();                                // a "gain" node = a volume knob
+  ag = ac.createGain();
+  mg.connect(ac.destination);                          // connect to the speakers
+  ag.connect(ac.destination);
+  mg.gain.value = +$('musicVol').value;                // start at the slider's value (the + turns text into a number)
+  ag.gain.value = +$('ambVol').value;
+
+  bus = ac.createGain();                               // all notes are sent here first
+  bus.connect(mg);
+
+  // A feedback delay = a simple echo/reverb effect.
+  const dl = ac.createDelay(); dl.delayTime.value = .36;     // echo repeats every 0.36 seconds
+  const fb = ac.createGain(); fb.gain.value = .32;           // each echo is 32% as loud as the last
+  bus.connect(dl); dl.connect(fb); fb.connect(dl);           // delay -> feedback -> back into delay (loop)
+  dl.connect(mg);                                            // and the echo goes to the music volume
+
+  // Make 2 seconds of noise. Noise is random numbers played as sound.
+  const len = ac.sampleRate * 2;                             // sampleRate = numbers per second (about 44100)
+  white = ac.createBuffer(1, len, ac.sampleRate);            // white noise = hissy (like static)
+  brown = ac.createBuffer(1, len, ac.sampleRate);            // brown noise = deep rumble
+  const w = white.getChannelData(0), b = brown.getChannelData(0);
+  let last = 0;
+  for (let i = 0; i < len; i++){
+    const r = Math.random()*2-1;                             // random number between -1 and 1
+    w[i] = r;                                                // white noise: use it directly
+    last = (last + .02*r)/1.02;                              // brown noise: a slowly wandering average (smooths out the highs)
+    b[i] = last*3.5;                                         // make it louder
+  }
+}
+
+// Convert a MIDI note number into a frequency in Hz (how fast the sound wave wobbles).
+// Note 69 = the A above middle C = 440 Hz. Each +12 notes doubles the frequency.
+const mtof = n => 440 * Math.pow(2, (n-69)/12);
+
+// Play one note: an oscillator (tone generator) shaped by a volume envelope.
+// f=frequency, t=start time, dur=length, type=wave shape, vol=loudness, dest=where to send it
+function tone(f, t, dur, type, vol, dest = bus){            // "dest = bus" = default value if not given
+  const o = ac.createOscillator(), g = ac.createGain();
+  o.type = type;                                             // 'sine' (smooth), 'triangle' (soft), 'sawtooth' (buzzy)
+  o.frequency.value = f;
+  g.gain.setValueAtTime(0, t);                               // start silent
+  g.gain.linearRampToValueAtTime(vol, t + .02);              // fade in over 0.02 seconds
+  g.gain.exponentialRampToValueAtTime(.0001, t + dur);       // fade out to silence
+  o.connect(g); g.connect(dest);                             // cable: oscillator -> volume -> destination
+  o.start(t); o.stop(t + dur + .05);                         // schedule it to start and stop
+}
+
+// Play a short burst of noise (used for hi-hats, crackles and thunder cracks).
+function burst(t, dur, vol, hp, dest = bus){
+  const s = ac.createBufferSource(), f = ac.createBiquadFilter(), g = ac.createGain();
+  s.buffer = white;
+  f.type = 'highpass'; f.frequency.value = hp;               // highpass filter: only lets high frequencies through
+  g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(.0001, t + dur);
+  s.connect(f); f.connect(g); g.connect(dest);
+  s.start(t, Math.random()); s.stop(t + dur);                // start from a random point in the noise
+}
+
+// Play ONE step (one eighth-note) of the music. i = step number, t = start time.
+function playStep(i, t){
+  const m = MOODS[cur];                                      // the current mood's data
+  const chord = m.ch[Math.floor(i/8) % 4];                   // chord changes every 8 steps; % 4 loops through 4 chords
+  const sd = 60/m.bpm/2;                                     // length of one step in seconds
+
+  // On the first step of each chord, play the whole chord as a long soft pad.
+  if (i % 8 === 0) chord.forEach(n => tone(mtof(n), t, sd*8, 'sine', .05));
+
+  // Play a pattern of single notes (an "arpeggio") over the chord.
+  const idx = [0,1,2,3,2,1,2,3][i % 8];                      // which chord note to play on this step
+  tone(mtof(chord[idx] + 12), t, sd*1.8, m.w, m.w === 'sawtooth' ? .035 : .08);   // +12 = one octave higher
+
+  // Moods with drums: kick drum on even steps, hi-hat on odd steps.
+  if (m.drums){
+    if (i % 2 === 0){
+      const o = ac.createOscillator(), g = ac.createGain();
+      o.frequency.setValueAtTime(140, t);
+      o.frequency.exponentialRampToValueAtTime(40, t+.12);   // pitch drops quickly = "thump"
+      g.gain.setValueAtTime(.5, t); g.gain.exponentialRampToValueAtTime(.001, t+.15);
+      o.connect(g); g.connect(mg); o.start(t); o.stop(t+.2);
+    } else burst(t, .05, .05, 7000);
+  }
+  // Happy gets a light hi-hat every 4th step.
+  if (cur === 'happy' && i % 4 === 0) burst(t, .04, .04, 6000);
+}
+
+// The scheduler runs every 80ms and plays any notes due in the next 0.3 seconds.
+// (This "look ahead" trick keeps the rhythm perfectly steady.)
+function scheduler(){
+  // Has the synth "song" finished? If so, start the next one and apply any waiting mood.
+  if (Date.now() > songEndsAt){
+    songEndsAt = Date.now() + SONG_MS;
+    applyPending();
+  }
+  while (nextT < ac.currentTime + .3){
+    playStep(step, nextT);
+    nextT += 60/MOODS[cur].bpm/2;
+    step++;
+  }
+}
+
+/* ---------- 5. AMBIENT SOUNDS ----------
+   Each ambient sound is built from noise + filters + slow wobbles (LFOs)
+   + random little events (like a cricket chirp or a thunder rumble). */
+function startAmbient(name){
+  // First, fade out and clean up any ambient sound that is already playing.
+  if (amb){
+    const old = amb;
+    old.g.gain.cancelScheduledValues(ac.currentTime);
+    old.g.gain.setTargetAtTime(0, ac.currentTime, .15);      // fade out smoothly
+    setTimeout(() => {                                       // after 0.7s, shut everything down
+      old.timers.forEach(clearInterval);                     // stop its repeating timers
+      old.src.forEach(s => { try{s.stop()}catch(e){} });     // stop its sound sources (try/catch ignores errors)
+      old.g.disconnect();
+    }, 700);
+    amb = null;
+  }
+  if (name === 'none') return;                               // "None" = silence, so stop here
+
+  const g = ac.createGain();                                 // this sound's own volume
+  g.gain.value = 0; g.connect(ag);
+  g.gain.setTargetAtTime(1, ac.currentTime, .4);             // fade in
+  const a = {g, src:[], timers:[]};                          // remember its parts so we can stop them later
+
+  // Small helper functions to keep the code short:
+  // noise(buffer) = start a looping noise source
+  const noise = buf => { const s = ac.createBufferSource(); s.buffer = buf; s.loop = true; s.start(); a.src.push(s); return s; };
+  // filt(type, frequency, Q) = create a filter. Types: lowpass (keeps lows), highpass (keeps highs), bandpass (keeps a band)
+  const filt = (type, f, q=1) => { const x = ac.createBiquadFilter(); x.type = type; x.frequency.value = f; x.Q.value = q; return x; };
+  // vol(amount) = a volume knob set to "amount"
+  const vol = v => { const x = ac.createGain(); x.gain.value = v; return x; };
+  // Note: .connect() returns the node it connected to, so we can chain cables like
+  // noise(white).connect(filter).connect(volume).connect(g)
+
+  if (name === 'rain'){
+    noise(white).connect(filt('highpass',900)).connect(filt('lowpass',9000)).connect(vol(.35)).connect(g);   // hiss = raindrops
+    noise(brown).connect(filt('lowpass',400)).connect(vol(.5)).connect(g);                                   // low body of the rain
+
+  } else if (name === 'ocean'){
+    const sw = vol(.5);                                      // this volume gets swelled by a slow wobble
+    noise(brown).connect(filt('lowpass',700)).connect(sw).connect(g);
+    // LFO = Low Frequency Oscillator: a very slow wave (0.11 times per second) that raises and lowers volume = waves
+    const lfo = ac.createOscillator(), depth = vol(.45);
+    lfo.frequency.value = .11; lfo.connect(depth); depth.connect(sw.gain); lfo.start(); a.src.push(lfo);
+
+  } else if (name === 'forest'){
+    noise(white).connect(filt('lowpass',700)).connect(vol(.12)).connect(g);                // soft wind in the leaves
+    // setInterval(fn, ms) repeats fn every "ms" milliseconds. Here: maybe a bird chirp every 1.5 s.
+    a.timers.push(setInterval(() => {
+      if (Math.random() < .6){                               // 60% chance each time
+        const t = ac.currentTime, f = 2400 + Math.random()*1800, o = ac.createOscillator(), e = vol(0);
+        o.frequency.setValueAtTime(f, t); o.frequency.exponentialRampToValueAtTime(f*1.4, t+.12);   // pitch glides up = chirp
+        e.gain.setValueAtTime(0,t); e.gain.linearRampToValueAtTime(.05,t+.03); e.gain.linearRampToValueAtTime(0,t+.2);
+        o.connect(e); e.connect(g); o.start(t); o.stop(t+.25);
+      }
+    }, 1500));
+
+  } else if (name === 'fire'){
+    noise(brown).connect(filt('lowpass',320)).connect(vol(.6)).connect(g);                 // low roar
+    a.timers.push(setInterval(() => {                        // random crackles every 110ms
+      if (Math.random() < .55) burst(ac.currentTime, .02 + Math.random()*.05, .15 + Math.random()*.25, 1800, g);
+    }, 110));
+
+  } else if (name === 'cafe'){
+    noise(brown).connect(filt('bandpass',520,.6)).connect(vol(.9)).connect(g);             // murmur of voices
+    a.timers.push(setInterval(() => {                        // occasional "cup clink"
+      if (Math.random() < .5){ const t = ac.currentTime; tone(2000 + Math.random()*1400, t, .25, 'sine', .03, g); }
+    }, 2200));
+
+  } else if (name === 'thunder'){
+    noise(white).connect(filt('highpass',900)).connect(filt('lowpass',9000)).connect(vol(.3)).connect(g);   // rain
+    noise(brown).connect(filt('lowpass',400)).connect(vol(.5)).connect(g);
+    // A function stored in a variable: makes one rumble of thunder.
+    const rumble = () => {
+      const t = ac.currentTime, s = ac.createBufferSource(), f = filt('lowpass', 110 + Math.random()*160), e = vol(0);
+      s.buffer = brown; s.loop = true;
+      e.gain.setValueAtTime(0, t);
+      e.gain.linearRampToValueAtTime(2.4, t + .4 + Math.random()*.6);                      // quick rise
+      e.gain.exponentialRampToValueAtTime(.001, t + 3.5 + Math.random()*2.5);              // long fade away
+      s.connect(f); f.connect(e); e.connect(g); s.start(t, Math.random()); s.stop(t + 7);
+      if (Math.random() < .5) burst(t, .12, .35, 600, g);                                  // sometimes a sharp "crack" first
+    };
+    a.timers.push(setInterval(() => { if (Math.random() < .5) rumble(); }, 5000));         // maybe thunder every 5 seconds
+
+  } else if (name === 'wind'){
+    const bp = filt('bandpass', 500, 1.2), w = vol(1.4);
+    noise(brown).connect(bp).connect(w).connect(g);
+    // Two slow wobbles: one moves the filter pitch (whistling), one changes loudness (gusts).
+    const l1 = ac.createOscillator(), d1 = vol(300); l1.frequency.value = .07; l1.connect(d1); d1.connect(bp.frequency); l1.start(); a.src.push(l1);
+    const l2 = ac.createOscillator(), d2 = vol(.8);  l2.frequency.value = .13; l2.connect(d2); d2.connect(w.gain);        l2.start(); a.src.push(l2);
+
+  } else if (name === 'night'){
+    noise(brown).connect(filt('lowpass',300)).connect(vol(.2)).connect(g);                 // quiet background hum
+    // Two cricket "voices" at slightly different rates. Each chirp = 2 or 3 very short high beeps.
+    a.timers.push(setInterval(() => {
+      if (Math.random() < .75){ const t = ac.currentTime, f = 4100 + Math.random()*400; for (let i = 0; i < 3; i++) tone(f, t + i*.07, .06, 'sine', .018, g); }
+    }, 600));
+    a.timers.push(setInterval(() => {
+      if (Math.random() < .6){ const t = ac.currentTime, f = 3700 + Math.random()*300; for (let i = 0; i < 2; i++) tone(f, t + i*.09, .07, 'sine', .014, g); }
+    }, 850));
+
+  } else if (name === 'stream'){
+    noise(white).connect(filt('bandpass',1500,.7)).connect(vol(.5)).connect(g);            // flowing water
+    const fl = vol(.3);
+    noise(white).connect(filt('bandpass',3200,1.2)).connect(fl).connect(g);                // brighter sparkle
+    const l = ac.createOscillator(), d = vol(.2); l.frequency.value = 2.7; l.connect(d); d.connect(fl.gain); l.start(); a.src.push(l);   // fast flutter
+    a.timers.push(setInterval(() => {                        // little "drip" sounds
+      if (Math.random() < .5) tone(800 + Math.random()*1200, ac.currentTime, .08, 'sine', .03, g);
+    }, 350));
+
+  } else if (name === 'white'){
+    noise(white).connect(filt('lowpass',9000)).connect(vol(.22)).connect(g);
+
+  } else if (name === 'brown'){
+    noise(brown).connect(vol(1.3)).connect(g);
+  }
+  amb = a;                                                   // remember it as the current ambient sound
+}
+
+/* ---------- 6. PLAY BUTTON AND VOLUME SLIDERS ---------- */
+
+// "async" lets us use "await" inside = "wait here until this finishes".
+async function togglePlay(){
+  initAudio();
+  await ac.resume();
+  if (!playing) applyPending();               // starting fresh? apply any mood that was waiting
+  playing = !playing;
+  const b = $('playBtn');
+  b.innerHTML = playing ? '&#10073;&#10073; Pause' : '&#9654; Play';
+
+  if (playing){
+    if (spDev){
+      sp.activateElement();
+      spPlay();
+    } else {
+      step = 0; nextT = ac.currentTime + .1;
+      songEndsAt = Date.now() + SONG_MS;      // the synth "song" starts now
+      timer = setInterval(scheduler, 80);
+    }
+    startAmbient(ambChoice);
+    say('soundNote', `Playing ${MOODS[cur].n.toLowerCase()} music with ${AMBS[ambChoice].toLowerCase()}.`);
+  } else {
+    clearInterval(timer);
+    if (spDev) sp.pause();
+    startAmbient('none');
+    say('soundNote', 'Paused.');
+  }
+}
+
+// EVENTS: "when this happens, run this function".
+$('playBtn').onclick = togglePlay;                           // onclick = when the button is clicked
+
+// oninput fires continuously while a slider moves. "e" is the event; e.target.value is the slider's value.
+$('musicVol').oninput = e => {
+  if (mg) mg.gain.value = +e.target.value;                   // synth music volume
+  if (sp) sp.setVolume(+e.target.value);                     // Spotify volume
+};
+$('ambVol').oninput = e => { if (ag) ag.gain.value = +e.target.value; };
+
+/* ---------- 7. CAMERA AND FACE EXPRESSION DETECTION ----------
+   Uses the free library face-api.js. It runs in your browser: the video never leaves your computer.
+   It gives each face 7 expression scores that add up to 1 (e.g. happy: 0.8, neutral: 0.15 ...). */
+
+// Where the library and its small model files are loaded from (a public CDN).
+const FA = 'https://cdn.jsdelivr.net/npm/@vladmandic/face-api@1.7.13/';
+
+// Translate the library's 7 expressions into our moods.
+const EXP2MOOD = {happy:'happy', sad:'sad', fearful:'anxious', angry:'angry', disgusted:'angry', surprised:'energy', neutral:'calm'};
+
+let faReady = null;       // will hold the "loading the model" promise so we only load once
+let stream = null;        // the camera stream
+let camOn = false;        // is the camera running?
+let auto = true;          // is "Auto mood" switched on?
+let hist = [];            // the last few readings (we average them so the mood doesn't flicker)
+let holdMood = null;      // the mood we are considering switching to
+let holdN = 0;            // how many readings in a row agreed on it
+let pauseUntil = 0;       // time until which auto-switching is paused (after a manual click)
+let loop = null; 
+let pending = null;     // a mood the camera noticed while a song was playing (waiting its turn)
+let songEndsAt = 0;     // synth only: the time (in ms) when the current synth "song" ends
+const SONG_MS = 90000;  // how long one synth "song" lasts: 90 seconds (change this if you like)
+let spActive = false;   // Spotify only: is a track playing right now?         // the timer id for the detection loop
+
+// Load the library script, then its two model files. Returns a PROMISE:
+// an object that says "I'll finish later". We "await" it when we need it.
+function loadFA(){
+  // "||=" = only create the promise if we don't have one yet
+  return faReady ||= new Promise((res, rej) => {             // res = success, rej = failure
+    const s = document.createElement('script');              // create a <script> tag in code...
+    s.src = FA + 'dist/face-api.js';                         // ...pointing at the library
+    s.onerror = () => rej(new Error('script'));              // if it fails to download
+    s.onload = async () => {                                 // when it has downloaded:
+      try {
+        await faceapi.nets.tinyFaceDetector.loadFromUri(FA + 'model');   // model 1: finds faces
+        await faceapi.nets.faceExpressionNet.loadFromUri(FA + 'model');  // model 2: reads expressions
+        res();                                               // everything loaded
+      } catch(e){ rej(e); }                                  // try/catch handles errors without crashing
+    };
+    document.head.append(s);                                 // adding it to the page starts the download
+  });
+}
+
+// tick() runs again and again while the camera is on: look at the video, find a face, read it.
+async function tick(){
+  if (!camOn) return;                                        // camera off? stop
+  const v = $('cam');                                        // the <video> element
+  try {
+    // readyState >= 2 means the video has real frames to look at.
+    if (v.readyState >= 2 && v.videoWidth){
+      // Copy the current frame onto a tiny 32x32 hidden canvas so we can measure its brightness.
+      const c = tick.c || (tick.c = document.createElement('canvas')); c.width = c.height = 32;
+      const x = c.getContext('2d', {willReadFrequently:true}); x.drawImage(v, 0, 0, 32, 32);
+      const d = x.getImageData(0, 0, 32, 32).data;          // a long list: red, green, blue, alpha, red, green...
+      let l = 0;
+      for (let i = 0; i < d.length; i += 4) l += d[i] + d[i+1] + d[i+2];   // add up R+G+B of every pixel
+      l /= 1024 * 3;                                         // average brightness, 0 (black) to 255 (white)
+
+      if (l < 12) say('readout', 'The camera image is black. Check the laptop’s camera shutter or close other apps using the camera.');
+      else {
+        // Ask the model to find ONE face and read its expression.
+        // inputSize = how detailed the scan is. scoreThreshold = how sure it must be (lower = easier to detect).
+        const r = await faceapi.detectSingleFace(v, new faceapi.TinyFaceDetectorOptions({inputSize:320, scoreThreshold:.3})).withFaceExpressions();
+        if (!r){                                             // no face found
+          hist = []; holdN = 0;
+          say('readout', `No face found (video ${v.videoWidth}×${v.videoHeight}, brightness ${Math.round(l)}). Sit about an arm’s length away with light on your face.`);
+        } else readExpressions(r.expressions);               // face found: use the scores
+      }
+    }
+  } catch(e){ say('readout', 'Detection error: ' + e.message); }   // show any error on screen
+  loop = setTimeout(tick, 600);                              // run again in 0.6 seconds (setTimeout = once, after a delay)
+}
+
+// Is a song currently playing that we should not interrupt?
+function songLocked(){
+  return spDev ? spActive                    // Spotify: locked while a track is playing
+               : Date.now() < songEndsAt;    // synth: locked until the 90s "song" is over
+}
+
+// Switch to the mood the camera noticed earlier (if it is still different and Auto is on).
+function applyPending(){
+  const k = pending;
+  pending = null;                            // clear it either way
+  if (k && k !== cur && auto && camOn) setMood(k, 'camera');
+}
+
+// Turn the 7 expression scores into a mood decision.
+function readExpressions(ex){
+  const sc = Object.fromEntries(KEYS.map(k => [k, 0]));
+  for (const k in EXP2MOOD) sc[EXP2MOOD[k]] += ex[k] || 0;
+
+  hist.push(sc);
+  if (hist.length > 8) hist.shift();
+
+  const avg = {};
+  KEYS.forEach(k => avg[k] = hist.reduce((a, h) => a + h[k], 0) / hist.length);
+  const top = KEYS.reduce((a, k) => avg[k] > avg[a] ? k : a);
+
+  const raw = Object.entries(ex)
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, 3)
+    .map(([k, v]) => `${k} ${Math.round(v*100)}%`)
+    .join(' · ');
+  say('readout', 'Expression: ' + raw);
+
+  // If your face matches the current mood again, forget any mood that was waiting.
+  if (top === cur) pending = null;
+
+  if (!auto || Date.now() < pauseUntil || top === cur || avg[top] < .45){ holdN = 0; return; }
+
+  if (top === holdMood) holdN++; else { holdMood = top; holdN = 1; }
+
+  if (holdN >= 4){
+    holdN = 0;
+    if (playing && songLocked()){
+      // A song is playing: don't change it. Remember the mood and wait.
+      pending = top;
+      say('camNote', `Noticed ${MOODS[top].n}. Moodly will switch when this song ends, or tap a mood now.`);
+    } else {
+      setMood(top, 'camera');                 // nothing playing, so it is fine to switch right away
+    }
+  }
+}
+
+// Start / stop camera button.
+$('camBtn').onclick = async () => {
+  if (camOn){                                                // currently on? then turn it off
+    camOn = false;
+    clearTimeout(loop);                                      // stop the detection loop
+    stream?.getTracks().forEach(t => t.stop());              // release the webcam (the camera light goes off)
+    $('cam').classList.remove('live');                       // hide the video again
+    $('camBtn').textContent = 'Start camera';
+    say('camNote','Camera off.'); say('readout','');
+    return;
+  }
+
+  say('camNote','Loading the face model (about 1 MB, first time only)…');
+  try { await loadFA(); }                                    // wait for the model to load
+  catch(e){
+    faReady = null;                                          // allow a retry next time
+    say('camNote','Could not load the face model. Check your connection, and open this page at http://127.0.0.1 or https.');
+    return;
+  }
+
+  try {
+    // Ask the browser for the camera. The browser shows a permission popup.
+    stream = await navigator.mediaDevices.getUserMedia({video:{facingMode:'user', width:{ideal:640}}});
+    $('cam').srcObject = stream;                             // show the camera in the <video> element
+    await $('cam').play();
+    $('cam').classList.add('live');                          // CSS rule video.live makes it visible
+    camOn = true; hist = [];
+    $('camBtn').textContent = 'Stop camera';
+    say('camNote', auto ? 'Watching your expression. Mood changes after about 3 seconds. Tap any mood to override.' : 'Camera on. Auto mood is off.');
+    tick();                                                  // start the detection loop
+  } catch(e){
+    say('camNote','Camera blocked or unavailable. Allow camera access, and use http://127.0.0.1 or https.');
+  }
+};
+
+// Auto mood on/off button.
+$('autoBtn').onclick = () => {
+  auto = !auto;
+  $('autoBtn').textContent = 'Auto mood: ' + (auto ? 'on' : 'off');
+  $('autoBtn').classList.toggle('on', auto);                 // highlighted only when on
+};
+
+/* ---------- 8. SPOTIFY ----------
+   Login uses "Authorization Code with PKCE": a secure login method that needs no secret key,
+   so it is safe to run in a plain web page.
+   The flow: 1) send the user to Spotify to log in -> 2) Spotify sends them back with a ?code=...
+             3) swap that code for an access token -> 4) use the token to control playback. */
+
+// ls = localStorage helper. localStorage saves small bits of text in the browser permanently.
+//   ls('key')        -> read     ls('key','value') -> save     ls('key', null) -> delete
+const ls = (k, v) => {
+  try {
+    return v === undefined ? localStorage.getItem(k)
+         : v === null      ? localStorage.removeItem(k)
+         :                   localStorage.setItem(k, v);
+  } catch(e){ return null; }                                 // storage can be blocked, so never crash
+};
+
+// The address of THIS page. Spotify must send the user back here after login.
+const REDIR = location.origin + location.pathname;
+// The permissions we ask Spotify for.
+const SCOPES = 'streaming user-read-email user-read-private user-modify-playback-state user-read-playback-state';
+// What to search for on Spotify for each mood.
+const QUERY = {angry:'angry rock rage', energy:'energy workout', happy:'happy feel good', anxious:'calming anxiety relief', calm:'calm chill relax', focus:'focus deep work', sad:'sad comfort songs', depressed:'melancholy slow quiet songs', nostalgic:'nostalgia throwback hits', romantic:'romantic love songs'};
+
+let sp = null;            // the Spotify player object
+let spDev = null;         // the id of our player "device" once it is ready
+const plCache = {};       // remembers the playlist found for each mood so we don't search every time
+
+$('redir').textContent = REDIR;                              // show the redirect address in the Setup box
+$('cid').value = ls('sp_cid') || '';                         // refill the saved Client ID
+
+// Convert raw bytes into URL-safe base64 text (needed for the PKCE security code).
+const b64 = buf => btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
+
+// Ask Spotify's token server for an access token. "params" differs for first login vs refresh.
+async function tokenReq(params){
+  const r = await fetch('https://accounts.spotify.com/api/token', {      // fetch() = send a request over the internet
+    method:'POST',
+    headers:{'Content-Type':'application/x-www-form-urlencoded'},
+    body:new URLSearchParams({client_id:ls('sp_cid'), ...params})        // "..." copies all of params in
+  });
+  const j = await r.json();                                  // read the reply as JSON (an object)
+  if (!j.access_token) throw new Error(j.error_description || 'token error');   // "throw" raises an error
+  ls('sp_tok', j.access_token);                              // save the token
+  ls('sp_exp', Date.now() + j.expires_in*1000 - 60000);      // save when it expires (minus 1 minute margin)
+  if (j.refresh_token) ls('sp_ref', j.refresh_token);        // a longer-lived key used to get new tokens
+}
+
+// Return a valid token, refreshing it first if it has expired.
+async function getToken(){
+  if (Date.now() > +ls('sp_exp')) await tokenReq({grant_type:'refresh_token', refresh_token:ls('sp_ref')});
+  return ls('sp_tok');
+}
+
+// Step 1: send the user to Spotify's login page.
+async function spLogin(){
+  const cid = $('cid').value.trim();                         // .trim() removes spaces at both ends
+  if (!cid){
+    say('spNote','Open Setup and paste your Client ID first.');
+    document.querySelector('details').open = true;           // open the Setup box for them
+    return;
+  }
+  ls('sp_cid', cid);
+  // PKCE: make a random secret ("verifier") and send only its fingerprint ("challenge").
+  const v = b64(crypto.getRandomValues(new Uint8Array(48))); ls('sp_ver', v);
+  const ch = b64(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(v)));
+  // Navigate to Spotify's authorize page with all the details in the address.
+  location.href = 'https://accounts.spotify.com/authorize?' + new URLSearchParams({
+    client_id:cid, response_type:'code', redirect_uri:REDIR, scope:SCOPES,
+    code_challenge_method:'S256', code_challenge:ch
+  });
+}
+
+// Make a call to Spotify's Web API (search, play...), automatically including our token.
+async function spApi(path, opt = {}){
+  const r = await fetch('https://api.spotify.com/v1' + path, {
+    ...opt,
+    headers:{Authorization:'Bearer ' + await getToken(), 'Content-Type':'application/json'}
+  });
+  return r.status === 204 ? {} : r.json();                   // status 204 = success with no content
+}
+
+// If the user pasted a playlist link, pull the playlist id out of it with a regular expression.
+function plUri(){
+  const m = (ls('sp_pl_' + cur) || '').match(/playlist[\/:]([A-Za-z0-9]+)/);
+  return m ? 'spotify:playlist:' + m[1] : null;
+}
+
+// Find a playlist for the current mood and play it on our Moodly player.
+async function spPlay(){
+  if (!spDev) return;                                        // not connected yet
+  try {
+    let uri = plUri() || plCache[cur];                       // the pasted link, or a cached search result
+    if (!uri){
+      // Search Spotify for playlists matching this mood. encodeURIComponent makes text safe for a web address.
+      const j = await spApi('/search?type=playlist&limit=10&q=' + encodeURIComponent(QUERY[cur]));
+      const p = (j.playlists?.items || []).filter(Boolean)[0];   // first real result (filter(Boolean) drops empty entries)
+      if (!p){ say('spNote','No playlist found. Paste a playlist link under Setup.'); return; }
+      uri = plCache[cur] = p.uri;                            // remember it
+    }
+    // Tell Spotify to start playing that playlist on our device.
+    const r = await spApi('/me/player/play?device_id=' + spDev, {method:'PUT', body:JSON.stringify({context_uri:uri})});
+    say('spNote', r.error ? 'Spotify: ' + r.error.message : `Playing a ${MOODS[cur].n.toLowerCase()} playlist on Spotify.`);
+  } catch(e){ say('spNote','Could not start Spotify playback: ' + e.message); }
+}
+
+// Load Spotify's "Web Playback SDK", which turns this browser tab into a Spotify speaker.
+function spStart(){
+  const s = document.createElement('script');
+  s.src = 'https://sdk.scdn.co/spotify-player.js';
+  document.head.append(s);
+  // The SDK calls this function (by this exact name) when it has finished loading.
+  window.onSpotifyWebPlaybackSDKReady = () => {
+    sp = new Spotify.Player({
+      name:'Moodly',                                         // how it appears in Spotify's device list
+      getOAuthToken: cb => getToken().then(cb),              // the SDK asks us for a token when it needs one
+      volume:+$('musicVol').value
+    });
+    // Listen for events from the player. "ready" = it can now play.
+    sp.addListener('ready', ({device_id}) => {               // {device_id} pulls one property out of the event object
+      spDev = device_id;
+      $('spBtn').textContent = 'Spotify connected';
+      $('spBtn').classList.add('on');
+      say('spNote','Connected. Press Play to hear your mood playlist.');
+      if (playing){ clearInterval(timer); spPlay(); }        // already playing the synth? switch to Spotify
+    });
+    // Show any error messages from these four error events.
+    ['initialization_error','authentication_error','account_error','playback_error'].forEach(ev =>
+      sp.addListener(ev, e => say('spNote', e.message + (ev === 'account_error' ? ' Spotify Premium is required.' : ''))));
+
+    // Spotify tells us whenever the player's state changes (play, pause, next track).
+    let lastTrack = null;                      // the id of the song we saw last
+    sp.addListener('player_state_changed', st => {
+      if (!st) return;
+      spActive = !st.paused;                   // true while a track is playing
+      const id = st.track_window.current_track?.id;
+      if (id && id !== lastTrack){             // a different track has started...
+        const songEnded = lastTrack !== null;  // ...and it is not the very first one,
+        lastTrack = id;                        // so the previous song just finished
+        if (songEnded) applyPending();         // now it is safe to switch to the waiting mood
+      }
+    });
+
+    sp.connect();                                            // go online
+  };
+}
+
+$('spBtn').onclick = spLogin;                                // Connect Spotify button
+
+// When the playlist text box changes, save it for the current mood (empty = delete it).
+$('plUrl').onchange = e => {
+  ls('sp_pl_' + cur, e.target.value.trim() || null);
+  if (playing) spPlay();
+};
+
+// This block runs once when the page loads. "(async () => { ... })();" is a function that calls itself immediately.
+(async () => {
+  // After login, Spotify sends the user back to this page with ?code=XXXX in the address.
+  const code = new URLSearchParams(location.search).get('code');
+  if (code){
+    history.replaceState({}, '', REDIR);                     // clean the address bar (remove ?code=...)
+    try {
+      await tokenReq({grant_type:'authorization_code', code, redirect_uri:REDIR, code_verifier:ls('sp_ver')});   // step 3: swap code for token
+    } catch(e){ say('spNote','Login failed: ' + e.message); return; }
+  }
+  if (ls('sp_ref')) spStart();                               // already logged in before? start the player
+})();
+
+/* ---------- 9. START ----------
+   Finally, draw the screen once for the starting mood ("sad"). */
+paint();
+</script>
+</body>
+</html>
